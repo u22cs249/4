@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AlgoViz Lab Pro</title>
+    <style>
+        :root {
+            --bg: #0f172a; --card: #1e293b; --primary: #38bdf8;
+            --accent: #fbbf24; --success: #22c55e; --danger: #ef4444;
+            --text: #f1f5f9;
+        }
+
+        * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, sans-serif; }
+        body { margin: 0; background: var(--bg); color: var(--text); overflow-x: hidden; }
+
+        /* Navigation & Screens */
+        .screen { padding: 20px; min-height: 100vh; width: 100%; transition: opacity 0.3s; }
+        .hidden { display: none !important; }
+
+        /* Home Screen */
+        .hero { text-align: center; padding: 60px 20px; }
+        .menu-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 20px; max-width: 1000px; margin: 0 auto;
+        }
+        .btn-card {
+            background: var(--card); border: 1px solid rgba(255,255,255,0.1);
+            color: white; padding: 30px 15px; border-radius: 16px;
+            cursor: pointer; transition: all 0.3s; font-weight: bold; font-size: 1rem;
+        }
+        .btn-card:hover { border-color: var(--primary); transform: translateY(-5px); background: #26344d; }
+
+        /* Lab Layout */
+        .lab-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .lab-container { display: flex; flex-direction: column; gap: 20px; }
+        @media (min-width: 900px) { .lab-container { flex-direction: row; } }
+
+        .sidebar { flex: 1; background: var(--card); padding: 25px; border-radius: 16px; display: flex; flex-direction: column; gap: 15px; }
+        .viz-area { flex: 2.5; background: #0b1120; padding: 20px; border-radius: 16px; min-height: 500px; position: relative; overflow: hidden; }
+
+        /* Bars (Sorting/Searching) */
+        .array-box {
+            height: 350px; display: flex; align-items: flex-end;
+            justify-content: center; border-bottom: 2px solid #334155;
+        }
+        .bar {
+            width: 30px; margin: 0 2px; background: var(--primary);
+            border-radius: 4px 4px 0 0; display: flex; justify-content: center;
+            align-items: flex-start; font-size: 10px; padding-top: 5px; color: white;
+            transition: all 0.2s ease;
+        }
+
+        /* Graph Canvas */
+        #graph-canvas { width: 100%; height: 100%; cursor: crosshair; }
+
+        /* UI Elements */
+        .controls button { width: 100%; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; margin-bottom: 10px; }
+        #start-btn { background: var(--success); color: white; }
+        #reset-btn { background: var(--danger); color: white; }
+        
+        .log-box {
+            background: #000; color: #10b981; padding: 15px;
+            height: 200px; overflow-y: auto; border-radius: 8px;
+            font-family: 'Courier New', monospace; font-size: 13px;
+        }
+        .desc-text { color: #94a3b8; font-size: 14px; line-height: 1.6; border-left: 3px solid var(--primary); padding-left: 12px; }
+    </style>
+</head>
+<body>
+
+    <div id="home-screen" class="screen">
+        <div class="hero">
+            <h1>AlgoViz Lab</h1>
+            <p>Interactive Computer Science Algorithm Visualizer</p>
+        </div>
+        <div class="menu-grid">
+            <button class="btn-card" onclick="openLab('bubble')">Bubble Sort</button>
+            <button class="btn-card" onclick="openLab('merge')">Merge Sort</button>
+            <button class="btn-card" onclick="openLab('linear')">Linear Search</button>
+            <button class="btn-card" onclick="openLab('binary')">Binary Search</button>
+            <button class="btn-card" onclick="openLab('bfs')">Breadth First Search</button>
+            <button class="btn-card" onclick="openLab('dfs')">Depth First Search</button>
+        </div>
+    </div>
+
+    <div id="lab-screen" class="screen hidden">
+        <div class="lab-header">
+            <button onclick="goHome()" style="background: #334155; color: white; border:none; padding:10px 20px; border-radius:8px; cursor:pointer;">← Back</button>
+            <h2 id="algo-title">ALGORITHM</h2>
+        </div>
+
+        <div class="lab-container">
+            <aside class="sidebar">
+                <h3>About</h3>
+                <div id="algo-desc" class="desc-text"></div>
+                
+                <div class="controls">
+                    <button id="start-btn" onclick="runAlgorithm()">▶ Start</button>
+                    <button id="reset-btn" onclick="resetAll()">⏹ Reset</button>
+                    <label>Speed</label>
+                    <input type="range" id="speed" min="10" max="490" value="250" style="width:100%">
+                </div>
+                <h3>Steps</h3>
+                <div id="log" class="log-box"></div>
+            </aside>
+
+            <main class="viz-area">
+                <div id="array-container" class="array-box"></div>
+                <canvas id="graph-canvas" class="hidden"></canvas>
+                <div id="target-display" style="text-align:center; padding:10px; font-weight:bold;"></div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        let array = [];
+        let isRunning = false;
+        let activeAlgo = "";
+        const descriptions = {
+            'bubble': "Bubble Sort repeatedly swaps adjacent elements if they are in wrong order. Time: O(n²)",
+            'merge': "Merge Sort divides the array into halves, sorts them, and merges. Time: O(n log n)",
+            'linear': "Checks every element sequentially. Time: O(n)",
+            'binary': "Requires sorted array. Halves search area each step. Time: O(log n)",
+            'bfs': "Explores all neighbor nodes at the present depth before moving to nodes at the next depth level.",
+            'dfs': "Explores as far as possible along each branch before backtracking."
+        };
+
+        // UI Helpers
+        function openLab(algo) {
+            activeAlgo = algo;
+            document.getElementById('home-screen').classList.add('hidden');
+            document.getElementById('lab-screen').classList.remove('hidden');
+            document.getElementById('algo-title').innerText = algo.toUpperCase();
+            document.getElementById('algo-desc').innerText = descriptions[algo];
+            
+            const isGraph = algo === 'bfs' || algo === 'dfs';
+            document.getElementById('array-container').classList.toggle('hidden', isGraph);
+            document.getElementById('graph-canvas').classList.toggle('hidden', !isGraph);
+            resetAll();
+        }
+
+        function goHome() { isRunning = false; location.reload(); }
+        const sleep = () => new Promise(r => setTimeout(r, 500 - document.getElementById('speed').value));
+        async function logMsg(m) {
+            const l = document.getElementById('log');
+            l.innerHTML = `<div>> ${m}</div>` + l.innerHTML;
+        }
+
+        function resetAll() {
+            isRunning = false;
+            document.getElementById('log').innerHTML = "Ready.";
+            document.getElementById('target-display').innerText = "";
+            if (activeAlgo === 'bfs' || activeAlgo === 'dfs') initGraph();
+            else generateArray();
+        }
+
+        // Sorting & Searching Logic
+        function generateArray() {
+            array = Array.from({length: 12}, () => Math.floor(Math.random() * 80) + 15);
+            if(activeAlgo === 'binary') array.sort((a,b) => a-b);
+            renderBars();
+        }
+
+        function renderBars() {
+            const container = document.getElementById('array-container');
+            container.innerHTML = "";
+            array.forEach((val, i) => {
+                const bar = document.createElement("div");
+                bar.className = "bar";
+                bar.id = `bar-${i}`;
+                bar.style.height = `${val * 4}px`;
+                bar.innerText = val;
+                container.appendChild(bar);
+            });
+        }
+
+        async function runAlgorithm() {
+            if(isRunning) return;
+            isRunning = true;
+            document.getElementById('start-btn').disabled = true;
+
+            if(activeAlgo === 'bubble') await bubbleSort();
+            if(activeAlgo === 'linear') await linearSearch();
+            if(activeAlgo === 'binary') await binarySearch();
+            if(activeAlgo === 'merge') await mergeSort(0, array.length - 1);
+            if(activeAlgo === 'bfs') await traverseGraph('bfs');
+            if(activeAlgo === 'dfs') await traverseGraph('dfs');
+
+            isRunning = false;
+            document.getElementById('start-btn').disabled = false;
+        }
+
+        // BUBBLE SORT
+        
+        async function bubbleSort() {
+            let bars = document.getElementsByClassName('bar');
+            for (let i = 0; i < array.length; i++) {
+                for (let j = 0; j < array.length - i - 1; j++) {
+                    if(!isRunning) return;
+                    bars[j].style.background = "orange";
+                    bars[j+1].style.background = "orange";
+                    if (array[j] > array[j+1]) {
+                        await logMsg(`Swap ${array[j]} and ${array[j+1]}`);
+                        [array[j], array[j+1]] = [array[j+1], array[j]];
+                        renderBars();
+                        bars[j].style.background = "orange";
+                        bars[j+1].style.background = "orange";
+                    }
+                    await sleep();
+                    bars[j].style.background = "var(--primary)";
+                }
+                bars[array.length - i - 1].style.background = "var(--success)";
+            }
+        }
+
+        // BINARY SEARCH
+        
+        async function binarySearch() {
+            let target = array[Math.floor(Math.random() * array.length)];
+            document.getElementById('target-display').innerText = `Looking for: ${target}`;
+            let bars = document.getElementsByClassName('bar');
+            let low = 0, high = array.length - 1;
+            while(low <= high) {
+                if(!isRunning) return;
+                let mid = Math.floor((low + high) / 2);
+                bars[mid].style.background = "orange";
+                await logMsg(`Check index ${mid} (Value ${array[mid]})`);
+                await sleep();
+                if(array[mid] === target) {
+                    bars[mid].style.background = "var(--success)";
+                    await logMsg("Target Found!"); return;
+                }
+                if(array[mid] < target) {
+                    await logMsg("Too low, discarding left.");
+                    for(let i=low; i<=mid; i++) { bars[i].style.opacity = "0.2"; bars[i].style.background = "red"; }
+                    low = mid + 1;
+                } else {
+                    await logMsg("Too high, discarding right.");
+                    for(let i=mid; i<=high; i++) { bars[i].style.opacity = "0.2"; bars[i].style.background = "red"; }
+                    high = mid - 1;
+                }
+            }
+        }
+
+        // MERGE SORT
+        
+        async function mergeSort(l, r) {
+            if (l >= r || !isRunning) return;
+            const m = Math.floor((l + r) / 2);
+            await mergeSort(l, m);
+            await mergeSort(m + 1, r);
+            await merge(l, m, r);
+        }
+
+        async function merge(l, m, r) {
+            let leftArr = array.slice(l, m + 1);
+            let rightArr = array.slice(m + 1, r + 1);
+            let i = 0, j = 0, k = l;
+            let bars = document.getElementsByClassName('bar');
+            await logMsg(`Merging section ${l} to ${r}`);
+            while(i < leftArr.length && j < rightArr.length) {
+                if(!isRunning) return;
+                if(leftArr[i] <= rightArr[j]) array[k] = leftArr[i++];
+                else array[k] = rightArr[j++];
+                bars[k].style.height = `${array[k] * 4}px`;
+                bars[k].innerText = array[k];
+                bars[k].style.background = "yellow";
+                await sleep();
+                k++;
+            }
+            while(i < leftArr.length) { array[k] = leftArr[i++]; bars[k].style.height = `${array[k-1] * 4}px`; bars[k-1].innerText = array[k-1]; k++; }
+            while(j < rightArr.length) { array[k] = rightArr[j++]; bars[k-1].style.height = `${array[k-1] * 4}px`; bars[k-1].innerText = array[k-1]; k++; }
+            renderBars();
+        }
+
+        // GRAPH LOGIC
+        let nodes = [], edges = [];
+        const gCanvas = document.getElementById('graph-canvas');
+        const gCtx = gCanvas.getContext('2d');
+
+        function initGraph() {
+            gCanvas.width = gCanvas.parentElement.clientWidth;
+            gCanvas.height = 450;
+            nodes = []; edges = [];
+            for(let i=0; i<6; i++) {
+                nodes.push({
+                    id: i, x: 100 + Math.random()*(gCanvas.width-200),
+                    y: 100 + Math.random()*(gCanvas.height-200),
+                    neighbors: [], color: "white"
+                });
+            }
+            // Create some edges
+            for(let i=0; i<nodes.length; i++) {
+                let next = (i + 1) % nodes.length;
+                nodes[i].neighbors.push(next);
+                nodes[next].neighbors.push(i);
+                edges.push([i, next]);
+            }
+            drawGraph();
+        }
+
+        function drawGraph() {
+            gCtx.clearRect(0, 0, gCanvas.width, gCanvas.height);
+            edges.forEach(e => {
+                gCtx.strokeStyle = "#334155";
+                gCtx.beginPath(); gCtx.moveTo(nodes[e[0]].x, nodes[e[0]].y);
+                gCtx.lineTo(nodes[e[1]].x, nodes[e[1]].y); gCtx.stroke();
+            });
+            nodes.forEach(n => {
+                gCtx.fillStyle = n.color;
+                gCtx.beginPath(); gCtx.arc(n.x, n.y, 20, 0, Math.PI*2); gCtx.fill();
+                gCtx.fillStyle = "black"; gCtx.fillText(n.id, n.x-5, n.y+5);
+            });
+        }
+
+        
+        async function traverseGraph(type) {
+            let visited = new Set();
+            let queue = [0]; // Start at Node 0
+            while(queue.length > 0 && isRunning) {
+                let currId = (type === 'bfs') ? queue.shift() : queue.pop();
+                if(visited.has(currId)) continue;
+                visited.add(currId);
+                nodes[currId].color = "orange";
+                drawGraph();
+                await logMsg(`Visiting Node ${currId}`);
+                await sleep();
+                nodes[currId].color = "var(--success)";
+                nodes[currId].neighbors.forEach(neigh => {
+                    if(!visited.has(neigh)) queue.push(neigh);
+                });
+                drawGraph();
+            }
+        }
+    </script>
+</body>
+</html>
